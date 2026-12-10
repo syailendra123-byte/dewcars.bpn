@@ -1,7 +1,14 @@
-{ "rewrites": [
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "rewrites": [
     {
       "source": "/",
       "destination": "/api/index.js"
     }
-  ]
+  ],
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "{template.html,assets/manifest.json}"
+    }
+  }
 }

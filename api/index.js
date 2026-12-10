@@ -19,6 +19,65 @@ const path = require('path');
 const APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwAFCz39BZ5quPI1j65e6VSjDume9ppJkNliFqE-TYpgtv9yRifcbVctbo36IpncPs/exec";
 const WA_NUMBER = "628980008204";
 
+// --- MANIFEST GAMBAR ---
+// Sumber kebenaran path gambar sekarang ada di assets/manifest.json. Kolom
+// "Nama gambar mobil" di Spreadsheet jadi opsional: kalau isinya masih nama
+// file lama, diabaikan; kalau isinya path/URL valid, dipakai sebagai override.
+const MANIFEST_PATH = path.join(process.cwd(), 'assets', 'manifest.json');
+
+function normalizeName(value) {
+    return String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+function encodePath(value) {
+    return String(value).split('/').map(segment => encodeURIComponent(segment)).join('/');
+}
+
+function loadCarManifest() {
+    try {
+        const parsed = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf-8'));
+        return Array.isArray(parsed.cars) ? parsed.cars : [];
+    } catch (err) {
+        console.error('Gagal membaca assets/manifest.json:', err.message);
+        return [];
+    }
+}
+
+const CARS_MANIFEST = loadCarManifest();
+const MANIFEST_BY_NAME = new Map(
+    CARS_MANIFEST.map(car => [normalizeName(car.name), car])
+);
+
+function assetUrl(folder, file) {
+    return `assets/${encodeURIComponent(folder)}/${encodeURIComponent(file)}`;
+}
+
+// Tentukan daftar URL gambar untuk satu mobil:
+// 1) override manual dari kolom Spreadsheet (kalau sudah berupa path/URL)
+// 2) manifest berdasarkan "Nama Mobil"
+// 3) fallback pola assets/<Nama Mobil>/<Nama Mobil> N.jpeg
+function resolveCarImages(car) {
+    const rawImages = String(car["Nama gambar mobil"] || '')
+        .split('&&')
+        .map(img => img.trim())
+        .filter(Boolean);
+
+    const isExplicitPath = rawImages.length > 0 && rawImages.every(img =>
+        /^(https?:\/\/|\/|\.\/|assets\/)/i.test(img)
+    );
+    if (isExplicitPath) {
+        return rawImages.map(img => /^https?:\/\//i.test(img) ? img : encodePath(img));
+    }
+
+    const carName = String(car["Nama Mobil"] || '').trim();
+    const entry = MANIFEST_BY_NAME.get(normalizeName(carName));
+    if (entry && Array.isArray(entry.images) && entry.images.length > 0) {
+        return entry.images.map(file => assetUrl(entry.folder, file));
+    }
+
+    return rawImages.map((_, index) => assetUrl(carName, `${carName} ${index + 1}.jpeg`));
+}
+
 // Cache di memori. PENTING: sekarang ini bukan cuma "cache kecepatan", tapi
 // juga jadi "data cadangan darurat". Begitu satu kali fetch ke Apps Script
 // berhasil, datanya disimpan di sini SELAMANYA (sampai ada fetch baru yang
@@ -90,8 +149,7 @@ function renderCarCard(car) {
     const formattedPrice = formatPrice(car["Harga"]);
     const reasonsHTML = parseReasons(car["Alasan harus dibeli"]);
 
-    const rawImages = car["Nama gambar mobil"] || "placeholder.jpg";
-    const imageArray = rawImages.split('&&').map(img => img.trim()).filter(Boolean);
+    const imageArray = resolveCarImages(car);
     const coverImage = imageArray[0] || "placeholder.jpg";
 
     const galleryButtons = imageArray.length > 1

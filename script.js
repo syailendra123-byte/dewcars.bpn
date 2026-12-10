@@ -8,6 +8,56 @@ document.addEventListener("DOMContentLoaded", () => {
     // PENTING: Ganti dengan Nomor HP asli Anda (Gunakan format kode negara: 628...)
     const nomorWhatsApp = "628980008204"; 
 
+    // --- MANIFEST GAMBAR (untuk render cadangan di browser) ---
+    // Server (api/index.js) sudah menyuntik kartu lengkap. Manifest ini hanya
+    // dipakai kalau SSR gagal dan browser harus fetch + render sendiri.
+    let manifestPromise = null;
+
+    function loadManifest() {
+        if (!manifestPromise) {
+            manifestPromise = fetch('assets/manifest.json')
+                .then(response => response.ok ? response.json() : { cars: [] })
+                .then(data => Array.isArray(data.cars) ? data.cars : [])
+                .catch(() => []);
+        }
+        return manifestPromise;
+    }
+
+    function normalizeName(value) {
+        return String(value || '').trim().toLowerCase().replace(/\s+/g, ' ');
+    }
+
+    function encodePath(value) {
+        return String(value).split('/').map(segment => encodeURIComponent(segment)).join('/');
+    }
+
+    function assetUrl(folder, file) {
+        return `assets/${encodeURIComponent(folder)}/${encodeURIComponent(file)}`;
+    }
+
+    // Urutan sama dengan api/index.js: override manual -> manifest -> fallback.
+    function resolveCarImages(car, manifestByName) {
+        const rawImages = String(car["Nama gambar mobil"] || '')
+            .split('&&')
+            .map(img => img.trim())
+            .filter(Boolean);
+
+        const isExplicitPath = rawImages.length > 0 && rawImages.every(img =>
+            /^(https?:\/\/|\/|\.\/|assets\/)/i.test(img)
+        );
+        if (isExplicitPath) {
+            return rawImages.map(img => /^https?:\/\//i.test(img) ? img : encodePath(img));
+        }
+
+        const carName = String(car["Nama Mobil"] || '').trim();
+        const entry = manifestByName.get(normalizeName(carName));
+        if (entry && Array.isArray(entry.images) && entry.images.length > 0) {
+            return entry.images.map(file => assetUrl(entry.folder, file));
+        }
+
+        return rawImages.map((_, index) => assetUrl(carName, `${carName} ${index + 1}.jpeg`));
+    }
+
     const carGrid = document.getElementById("car-showcase-grid");
     const loadingElement = document.getElementById("loading-element");
     const focusOverlay = document.getElementById("focus-overlay");
@@ -178,19 +228,26 @@ document.addEventListener("DOMContentLoaded", () => {
     // --- AMBIL DAN METODE RENDER SEPERTI SEMULA ---
     async function fetchLuxuryCars() {
         try {
-            const response = await fetch(apiEndpoint);
+            const [response, carsManifest] = await Promise.all([
+                fetch(apiEndpoint),
+                loadManifest()
+            ]);
             if (!response.ok) throw new Error("Gagal");
             const carData = await response.json();
-            renderCarCards(carData);
+            renderCarCards(carData, carsManifest);
         } catch (error) {
             loadingElement.innerHTML = `<p style="color: #e74c3c;">Gagal terhubung ke Server. <button id="retry-fetch-btn" style="cursor:pointer;text-decoration:underline;background:none;border:none;color:#e74c3c;font:inherit;">Coba lagi</button></p>`;
             document.getElementById('retry-fetch-btn').addEventListener('click', fetchLuxuryCars);
         }
     }
 
-    function renderCarCards(cars) {
+    function renderCarCards(cars, carsManifest = []) {
         carGrid.innerHTML = ""; 
         carGrid.style.display = "grid"; 
+
+        const manifestByName = new Map(
+            carsManifest.map(item => [normalizeName(item.name), item])
+        );
 
         cars.forEach((car) => {
             const card = document.createElement("div");
@@ -206,8 +263,7 @@ document.addEventListener("DOMContentLoaded", () => {
             const formattedPrice = !isNaN(rawPrice) ? `Rp ${Number(rawPrice).toLocaleString('id-ID')}` : rawPrice;
             const reasonsHTML = parseReasons(car["Alasan harus dibeli"]);
 
-            const rawImages = car["Nama gambar mobil"] || "placeholder.jpg";
-            const imageArray = rawImages.split('&&').map(img => img.trim()).filter(img => img !== "");
+            const imageArray = resolveCarImages(car, manifestByName);
             const coverImage = imageArray.length > 0 ? imageArray[0] : "placeholder.jpg";
 
             let galleryButtons = '';
