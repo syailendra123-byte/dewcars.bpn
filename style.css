@@ -1,3 +1,19 @@
+/* Font self-hosted, pengganti Google Fonts */
+@font-face {
+    font-family: 'Montserrat';
+    src: url('/assets/font/montserrat-latin-wght-normal.woff2') format('woff2');
+    font-weight: 100 900; /* variable font: satu file untuk semua ketebalan */
+    font-style: normal;
+    font-display: swap; /* teks langsung tampil pakai font cadangan */
+}
+@font-face {
+    font-family: 'Cormorant Garamond';
+    src: url('/assets/font/cormorant-garamond-latin-wght-normal.woff2') format('woff2');
+    font-weight: 300 700; /* variable font: satu file untuk semua ketebalan */
+    font-style: normal;
+    font-display: swap; /* teks langsung tampil pakai font cadangan */
+}
+
 /* --- RESET & DASAR --- */
 * { 
     margin: 0; 
