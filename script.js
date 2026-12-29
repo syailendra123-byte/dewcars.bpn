@@ -1,11 +1,16 @@
 document.addEventListener("DOMContentLoaded", () => {
-    
+    // API Data Mobil Utama
     const apiEndpoint = "https://script.google.com/macros/s/AKfycbwAFCz39BZ5quPI1j65e6VSjDume9ppJkNliFqE-TYpgtv9yRifcbVctbo36IpncPs/exec";
     
+    // PENTING: Paste URL Web App dari Spreadsheet Pengunjung di sini
     const statsApiEndpoint = "https://script.google.com/macros/s/AKfycbw_0QFWGZBFOef5FvkQD_l8VT6hJz6VyczjfPBWNa9icpYq5CZSs3CTIAybCr68Zyte1w/exec"; 
     
+    // PENTING: Ganti dengan Nomor HP asli Anda (Gunakan format kode negara: 628...)
     const nomorWhatsApp = "628980008204"; 
 
+    // --- MANIFEST GAMBAR (untuk render cadangan di browser) ---
+    // Server (api/index.js) sudah menyuntik kartu lengkap. Manifest ini hanya
+    // dipakai kalau SSR gagal dan browser harus fetch + render sendiri.
     let manifestPromise = null;
 
     function loadManifest() {
@@ -26,10 +31,17 @@ document.addEventListener("DOMContentLoaded", () => {
         return String(value).split('/').map(segment => encodeURIComponent(segment)).join('/');
     }
 
+    // Netralkan karakter HTML dari data Sheet sebelum masuk innerHTML (cegah XSS)
+    function escapeHtml(value) {
+        const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+        return String(value ?? '').replace(/[&<>"']/g, char => map[char]);
+    }
+
     function assetUrl(folder, file) {
         return `assets/${encodeURIComponent(folder)}/${encodeURIComponent(file)}`;
     }
 
+    // Urutan sama dengan api/index.js: override manual -> manifest -> fallback.
     function resolveCarImages(car, manifestByName) {
         const rawImages = String(car["Nama gambar mobil"] || '')
             .split('&&')
@@ -60,28 +72,31 @@ document.addEventListener("DOMContentLoaded", () => {
     const fabContainer = document.getElementById("quick-contact");
     const fabMainBtn = document.getElementById("fab-main");
 
-    
+    // --- SISTEM PRELOAD DAN CACHE GAMBAR ---
     const preloadedImagesCache = new Set();
 
     function preloadAdjacentImages(imagesArray, currentIndex) {
         if (!imagesArray || imagesArray.length === 0) return;
         const len = imagesArray.length;
         
+        // Indeks berikutnya (looping ke 0 jika di akhir)
         const nextIdx = (currentIndex === len - 1) ? 0 : currentIndex + 1;
-        
+        // Indeks sebelumnya (looping ke akhir jika di 0)
         const prevIdx = (currentIndex === 0) ? len - 1 : currentIndex - 1;
-        
+
+        // Kumpulkan daftar gambar yang harus siap (Aktif, Berikutnya, Sebelumnya)
         const targets = [imagesArray[currentIndex], imagesArray[nextIdx], imagesArray[prevIdx]];
 
         targets.forEach(src => {
             if (src && !preloadedImagesCache.has(src)) {
                 const img = new Image();
                 img.src = src;
-                preloadedImagesCache.add(src); 
+                preloadedImagesCache.add(src); // Tandai agar tidak dipreload ulang
             }
         });
     }
 
+    // --- SISTEM STATISTIK PENGUNJUNG ---
     function recordStat(column) {
         if (!statsApiEndpoint || statsApiEndpoint === "URL_WEB_APP_PENGUNJUNG") return;
         if (sessionStorage.getItem('stat_' + column)) return;
@@ -95,9 +110,11 @@ document.addEventListener("DOMContentLoaded", () => {
 
         sessionStorage.setItem('stat_' + column, 'true');
     }
-    
+
+    // A. Hitung Kunjungan Pertama (Kolom Semua)
     recordStat('Semua');
-    
+
+    // B, C, D. Hitung Klik Tombol Media Sosial di Area Footer & FAB Mengambang
     const bindSocialTracking = (elementId, col) => {
         const el = document.getElementById(elementId);
         if (el) el.addEventListener('click', () => recordStat(col));
@@ -109,13 +126,15 @@ document.addEventListener("DOMContentLoaded", () => {
     bindSocialTracking('fab-tiktok', 'A');
     bindSocialTracking('fab-ig', 'B');
     bindSocialTracking('fab-wa', 'C');
-    
+
+    // --- EVENT SCROLL DAN TRACKING VISUAL ---
     window.addEventListener("scroll", () => {
         if(document.body.classList.contains('focus-active')) return;
         
         const scrollY = window.scrollY;
         const vh = window.innerHeight;
-        
+
+        // 1. Fase Animasi Transformasi Hero Menuju Header
         if (scrollY > vh * 0.05) document.body.classList.add("stage-1");
         else document.body.classList.remove("stage-1");
 
@@ -124,7 +143,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
         if (scrollY > vh * 0.50) document.body.classList.add("stage-3");
         else document.body.classList.remove("stage-3");
-        
+
+        // 2. SISTEM SEGMENTASI INTERVAl STORY SECTION (ANTI TUMPANG TINDIH)
         const storyStart = vh * 0.65;
         const sentenceDuration = vh * 0.55;
         const totalSentences = 5;
@@ -173,6 +193,7 @@ document.addEventListener("DOMContentLoaded", () => {
             storySentences.forEach(s => { s.style.opacity = 0; s.style.transform = "translateY(20px)"; });
         }
 
+        // 3. MONITORING PROTEKSI VIEWPORT FOOTER (FAB HIDING BEHAVIOR)
         if (mainFooter && fabContainer) {
             const footerRect = mainFooter.getBoundingClientRect();
             if (footerRect.top <= window.innerHeight) {
@@ -183,7 +204,8 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         }
     });
-    
+
+    // --- KONTROL KLIK UNTUK MEMBUKA MENU AKSES CEPAT (FAB) ---
     if (fabMainBtn && fabContainer) {
         fabMainBtn.addEventListener("click", (e) => {
             e.stopPropagation();
@@ -195,19 +217,21 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
+    // --- PARSING INTEGRASI TEXT REASONS CAR ---
     function parseReasons(rawText) {
         if (!rawText) return '';
         const pattern = /\s*\${([^}]+)}/g;
         let baseText = rawText.split('${')[0].trim();
-        let formattedHTML = baseText ? `<div class="reason-line">${baseText}</div>` : "";
+        let formattedHTML = baseText ? `<div class="reason-line">${escapeHtml(baseText)}</div>` : "";
         let match;
         pattern.lastIndex = 0; 
         while ((match = pattern.exec(rawText)) !== null) {
-            formattedHTML += `<div class="reason-line">${match[1].trim()}</div>`;
+            formattedHTML += `<div class="reason-line">${escapeHtml(match[1].trim())}</div>`;
         }
         return formattedHTML;
     }
-    
+
+    // --- AMBIL DAN METODE RENDER SEPERTI SEMULA ---
     async function fetchLuxuryCars() {
         try {
             const [response, carsManifest] = await Promise.all([
@@ -262,19 +286,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
             card.innerHTML = `
                 <div class="car-image-container">
-                    <img src="${coverImage}" alt="${carName}" class="car-img carousel-img-transition" data-images="${imageArray.join('&&')}" data-index="0">
+                    <img src="${escapeHtml(coverImage)}" alt="${escapeHtml(carName)}" class="car-img carousel-img-transition" data-images="${escapeHtml(imageArray.join('&&'))}" data-index="0">
                     ${galleryButtons}
                 </div>
                 <div>
                     <div class="card-header">
-                        <h2 class="car-name">${carName}</h2>
-                        <span class="badge ${badgeClass}">${badgeText}</span>
+                        <h2 class="car-name">${escapeHtml(carName)}</h2>
+                        <span class="badge ${badgeClass}">${escapeHtml(badgeText)}</span>
                     </div>
-                    <div class="car-color">Warna: ${car["Warna Mobil"] || '—'}</div>
-                    <p class="car-description">"${car["Kata kata untuk mobil"] || ''}"</p>
+                    <div class="car-color">Warna: ${escapeHtml(car["Warna Mobil"] || '—')}</div>
+                    <p class="car-description">"${escapeHtml(car["Kata kata untuk mobil"] || '')}"</p>
                     <div class="car-reasons">${reasonsHTML}</div>
                 </div>
-                <div class="car-price">${formattedPrice}</div>
+                <div class="car-price">${escapeHtml(formattedPrice)}</div>
                 
                 <div class="focus-wa-container">
                     <a href="${waLink}" class="focus-wa-btn track-wa-focus" target="_blank">Tanya di WhatsApp</a>
@@ -287,7 +311,8 @@ document.addEventListener("DOMContentLoaded", () => {
         loadingElement.style.display = "none";
         setTimeout(() => carGrid.classList.add("grid-loaded"), 50);
     }
-    
+
+    // --- MANAJEMEN ANIMASI MODE FOKUS MOBIL ---
     let focusedCard = null;
     let cardPlaceholder = null;
 
@@ -307,8 +332,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
             img.dataset.index = idx;
 
+            // PRELOAD INSTAN: Siapkan gambar berikutnya dan sebelumnya di latar belakang
             preloadAdjacentImages(images, idx);
-            
+
+            // Jalankan animasi transisi halus dengan mengandalkan cache browser
             img.classList.add('carousel-fade-out');
             setTimeout(() => {
                 img.src = images[idx];
@@ -334,7 +361,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function openFocusMode(card) {
         focusedCard = card;
-        
+
+        // PRELOAD SAAT MASUK FOKUS: Langsung ambil foto aktif, berikutnya, dan sebelumnya
         const imgEl = card.querySelector('.car-img');
         if (imgEl && imgEl.dataset.images) {
             const images = imgEl.dataset.images.split('&&');
@@ -444,7 +472,11 @@ document.addEventListener("DOMContentLoaded", () => {
             if (overscrollAmount > 80) closeFocusMode();
         }
     }, {passive: true});
-    
+
+    // GUARD SSR: kalau server (api/index.js) sudah menyuntikkan kartu mobil
+    // duluan ke HTML, grid ini sudah punya isi -> skip fetch ulang di browser
+    // supaya tidak ada flash/render dobel. Kalau kosong (misal SSR gagal dan
+    // fallback ke index.html polos), baru fetch seperti biasa.
     if (carGrid.children.length === 0) {
         fetchLuxuryCars();
     } else {
