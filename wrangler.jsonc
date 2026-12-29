@@ -1,6 +1,9 @@
 {
-  "name": "dewcarsbpn", // samakan dengan nama project di dashboard Cloudflare
+  "name": "dewcarsbpn",
   "main": "src/worker.js",
+  "build": {
+    "command": "npx -y esbuild@0.25.0 script.js --minify --outfile=script.min.js && npx -y esbuild@0.25.0 style.css --minify --outfile=style.min.css"
+  },
   "compatibility_date": "2026-06-01",
   "assets": {
     "directory": ".",

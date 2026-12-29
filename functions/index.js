@@ -107,7 +107,7 @@ function renderCarCard(car, manifestByName) {
     return `
         <div class="luxury-card">
             <div class="car-image-container">
-                <img src="${escapeHtml(coverImage)}" alt="${carName}" class="car-img carousel-img-transition" data-images="${escapeHtml(imageArray.join('&&'))}" data-index="0">
+                <img src="${escapeHtml(coverImage)}" alt="${carName}" class="car-img carousel-img-transition" width="960" height="1280" loading="lazy" decoding="async" data-images="${escapeHtml(imageArray.join('&&'))}" data-index="0">
                 ${galleryButtons}
             </div>
             <div>
@@ -178,7 +178,15 @@ async function getCarsData(context) {
 export async function onRequestGet(context) {
     const { env, request } = context;
     // Pakai "/template" (tanpa .html): Pages me-redirect URL berakhiran .html
-    const template = await (await readAsset(env, request, "/template")).text();
+    const [rawTemplate, css] = await Promise.all([
+        readAsset(env, request, "/template").then(r => r.text()),
+        readAsset(env, request, "/style.min.css").then(r => r.text()),
+    ]);
+    // Sisipkan CSS langsung ke HTML supaya tidak ada request yang memblokir render
+    const template = rawTemplate.replace(
+        '<link rel="stylesheet" href="style.css">',
+        () => `<style>${css}</style>`
+    );
     const headers = { "Content-Type": "text/html; charset=utf-8" };
 
     try {

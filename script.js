@@ -286,7 +286,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             card.innerHTML = `
                 <div class="car-image-container">
-                    <img src="${escapeHtml(coverImage)}" alt="${escapeHtml(carName)}" class="car-img carousel-img-transition" data-images="${escapeHtml(imageArray.join('&&'))}" data-index="0">
+                    <img src="${escapeHtml(coverImage)}" alt="${escapeHtml(carName)}" class="car-img carousel-img-transition" width="960" height="1280" loading="lazy" decoding="async" data-images="${escapeHtml(imageArray.join('&&'))}" data-index="0">
                     ${galleryButtons}
                 </div>
                 <div>
