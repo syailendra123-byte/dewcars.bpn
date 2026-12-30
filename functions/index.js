@@ -187,12 +187,16 @@ export async function onRequestGet(context) {
         '<link rel="stylesheet" href="style.css">',
         () => `<style>${css}</style>`
     );
-    
+
     // "no-transform" melarang proxy Cloudflare mengubah HTML,
     // jadi script beacon tidak bisa disisipkan otomatis
     const headers = {
         "Content-Type": "text/html; charset=utf-8",
+        // Tetap cegah proxy menyisipkan script beacon
         "Cache-Control": "public, max-age=0, must-revalidate, no-transform",
+        // Runtime Workers otomatis meng-gzip body sesuai header ini,
+        // jadi JANGAN kompres manual lagi (nanti terkompres dua kali)
+        "Content-Encoding": "gzip",
     };
 
     try {
