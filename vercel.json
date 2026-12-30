@@ -1,14 +1,6 @@
 {
-  "$schema": "https://openapi.vercel.sh/vercel.json",
-  "rewrites": [
-    {
-      "source": "/",
-      "destination": "/api/index.js"
-    }
-  ],
-  "functions": {
-    "api/index.js": {
-      "includeFiles": "{template.html,assets/manifest.json}"
-    }
-  }
+  "redirects": [
+    { "source": "/", "destination": "https://dewcarsbpn.biz.id/", "statusCode": 301 },
+    { "source": "/:path((?!google).*)", "destination": "https://dewcarsbpn.biz.id/:path", "statusCode": 301 }
+  ]
 }
