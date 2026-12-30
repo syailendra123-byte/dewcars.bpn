@@ -187,7 +187,13 @@ export async function onRequestGet(context) {
         '<link rel="stylesheet" href="style.css">',
         () => `<style>${css}</style>`
     );
-    const headers = { "Content-Type": "text/html; charset=utf-8" };
+    
+    // "no-transform" melarang proxy Cloudflare mengubah HTML,
+    // jadi script beacon tidak bisa disisipkan otomatis
+    const headers = {
+        "Content-Type": "text/html; charset=utf-8",
+        "Cache-Control": "public, max-age=0, must-revalidate, no-transform",
+    };
 
     try {
         const [cars, manifest] = await Promise.all([
